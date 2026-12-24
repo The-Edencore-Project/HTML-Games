@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sand Odyssey</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; background: #111; font-family: sans-serif; }
+        canvas { display: block; }
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-align: center;
+            z-index: 10;
+        }
+        #startBtn {
+            margin-top: 16px;
+            padding: 12px 24px;
+            font-size: 18px;
+            border: none;
+            border-radius: 8px;
+            background: #f4a261;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="instructions">
+        <h1>Sand Odyssey</h1>
+        <p>Tap / Click to jump, hold to flip!</p>
+        <button id="startBtn">Start</button>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let gameRunning = false;
+        let gravity = 0.4;
+        let speed = 4;
+
+        const player = {
+            x: 120,
+            y: canvas.height - 200,
+            vy: 0,
+            rotation: 0,
+            grounded: true,
+            size: 32
+        };
+
+        const hills = [];
+        function generateHills() {
+            hills.push({ x: 0, height: canvas.height - 160 });
+            for(let i = 1; i < 30; i++) {
+                const last = hills[hills.length - 1];
+                hills.push({
+                    x: last.x + 120 + Math.random() * 180,
+                    height: canvas.height - (120 + Math.random() * 160)
+                });
+            }
+        }
+        generateHills();
+
+        function getGroundY(x) {
+            for(let i = 0; i < hills.length - 1; i++) {
+                const h1 = hills[i];
+                const h2 = hills[i+1];
+                if(x >= h1.x && x < h2.x) {
+                    const t = (x - h1.x) / (h2.x - h1.x);
+                    return h1.height + t * (h2.height - h1.height);
+                }
+            }
+            return canvas.height - 160;
+        }
+
+        function drawBackground() {
+            const gradient = ctx.createLinearGradient(0,0,0,canvas.height);
+            gradient.addColorStop(0, '#264653');
+            gradient.addColorStop(0.4, '#2a9d8f');
+            gradient.addColorStop(0.7, '#e9c46a');
+            gradient.addColorStop(1, '#f4a261');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+        }
+
+        function drawHills() {
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height);
+            for(const hill of hills) {
+                ctx.lineTo(hill.x, hill.height);
+            }
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.fillStyle = '#e76f51';
+            ctx.fill();
+        }
+
+        function drawPlayer() {
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.rotation);
+            ctx.fillStyle = '#264653';
+            ctx.fillRect(-player.size/2, -player.size/2, player.size, player.size);
+            ctx.restore();
+        }
+
+        function update() {
+            if(!gameRunning) return;
+
+            // Scroll hills
+            for(const hill of hills) {
+                hill.x -= speed;
+            }
+            while(hills[1].x < 0) {
+                hills.shift();
+                const last = hills[hills.length - 1];
+                hills.push({
+                    x: last.x + 120 + Math.random() * 180,
+                    height: canvas.height - (120 + Math.random() * 160)
+                });
+            }
+
+            // Physics
+            player.vy += gravity;
+            player.y += player.vy;
+
+            const groundY = getGroundY(player.x);
+            if(player.y >= groundY) {
+                player.y = groundY;
+                player.vy = 0;
+                player.grounded = true;
+                player.rotation = 0;
+            } else {
+                player.grounded = false;
+                player.rotation += 0.06;
+            }
+        }
+
+        function draw() {
+            drawBackground();
+            drawHills();
+            drawPlayer();
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        function jump() {
+            if(player.grounded) {
+                player.vy = -11;
+            }
+        }
+
+        document.getElementById('startBtn').onclick = () => {
+            document.getElementById('instructions').style.display = 'none';
+            gameRunning = true;
+        };
+
+        canvas.addEventListener('click', jump);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            jump();
+        });
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        loop();
+    </script>
+</body>
+</html>
