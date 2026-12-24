@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🛸 Space Shooter</title>
+<style>
+* { margin:0; padding:0; }
+body { font-family: sans-serif; }
+canvas { position:fixed; top:0; left:0; width:100%; height:100%; }
+#startScreen, #gameOverScreen {
+  position:fixed; top:0; left:0; width:100%; height:100%;
+  background:linear-gradient(to bottom, #050510, #1a1a2e, #16213e);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  z-index:100;
+}
+#gameOverScreen { display:none; }
+#startScreen h1, #gameOverScreen h1 { color:white; font-size:2.2rem; margin-bottom:1rem; }
+#startScreen p, #gameOverScreen p { color:white; font-size:1rem; margin-bottom:2rem; opacity:0.9; text-align:center; padding:0 20px; line-height:1.6; }
+#goBtn, #restartBtn {
+  padding:15px 40px; font-size:1.3rem; border:none; border-radius:50px;
+  background:#00a8ff; color:white; font-weight:bold; cursor:pointer; margin:5px;
+}
+#score { position:fixed; top:20px; right:20px; color:white; font-size:1.5rem; z-index:10; text-shadow:0 0 8px rgba(0,0,0,0.4); }
+#points { position:fixed; top:60px; right:20px; color:#ffd700; font-size:1.2rem; z-index:10; text-shadow:0 0 6px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h1>🛸 SPACE SHOOTER 🛸</h1>
+  <p>👆 Hold to move UP<br>✋ Release to move DOWN<br>🔫 Auto-shoot — Don't crash!</p>
+  <button id="goBtn">🚀 START MISSION 🚀</button>
+</div>
+
+<div id="gameOverScreen">
+  <h1>💥 CRASHED 💥</h1>
+  <p id="finalScore"></p>
+  <button id="restartBtn">🔄 TRY AGAIN</button>
+</div>
+
+<div id="score">0m</div>
+<div id="points">⭐ 0</div>
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const startScreen = document.getElementById('startScreen');
+const gameOverScreen = document.getElementById('gameOverScreen');
+const goBtn = document.getElementById('goBtn');
+const restartBtn = document.getElementById('restartBtn');
+const scoreEl = document.getElementById('score');
+const pointsEl = document.getElementById('points');
+const finalScoreEl = document.getElementById('finalScore');
+
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let gameRunning = false;
+let gameOver = false;
+let pressing = false;
+let distance = 0;
+let points = 0;
+
+// Player UFO 🛸
+let py = canvas.height / 2;
+let vy = 0;
+const PLAYER_X = 100;
+const PLAYER_SIZE = 48;
+
+// Stars ✨
+let stars = [];
+for(let i = 0; i < 80; i++){
+  stars.push({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    size: 1 + Math.random() * 2,
+    speed: 1 + Math.random() * 3
+  });
+}
+
+// Enemies 👾
+const enemies = [
+  { e: '🚀', p: 10 },
+  { e: '✈️', p: 15 },
+  { e: '🛩️', p: 20 },
+  { e: '🚁', p: 25 },
+  { e: '👾', p: 30 },
+  { e: '🛰️', p: 35 },
+  { e: '☄️', p: 50 }
+];
+
+let enemyShips = [];
+let bullets = [];
+let explosions = [];
+let playerExplosion = null;
+let shootTimer = 0;
+
+function updatePointsDisplay() {
+  pointsEl.textContent = '⭐ ' + points;
+}
+
+function startGame(){
+  startScreen.style.display = 'none';
+  gameOverScreen.style.display = 'none';
+  gameRunning = true;
+  gameOver = false;
+  distance = 0;
+  points = 0;
+  py = canvas.height / 2;
+  vy = 0;
+  enemyShips = [];
+  bullets = [];
+  explosions = [];
+  playerExplosion = null;
+  shootTimer = 0;
+  updatePointsDisplay();
+}
+
+function endGame(){
+  gameRunning = false;
+  gameOver = true;
+  playerExplosion = { x: PLAYER_X, y: py, life: 40 };
+  finalScoreEl.textContent = `You traveled ${Math.floor(distance)}m\nScore: ${points} points`;
+  setTimeout(() => {
+    gameOverScreen.style.display = 'flex';
+  }, 800);
+}
+
+goBtn.onclick = startGame;
+restartBtn.onclick = startGame;
+
+document.addEventListener('mousedown', () => pressing = true);
+document.addEventListener('mouseup', () => pressing = false);
+document.addEventListener('touchstart', (e) => { e.preventDefault(); pressing = true; });
+document.addEventListener('touchend', () => pressing = false);
+
+function loop(){
+  requestAnimationFrame(loop);
+  
+  // Space background 🌌
+  let g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  g.addColorStop(0, '#050510');
+  g.addColorStop(0.5, '#1a1a2e');
+  g.addColorStop(1, '#16213e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Stars ✨
+  for(let star of stars){
+    star.x -= star.speed;
+    if(star.x < 0) star.x = canvas.width;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(star.x, star.y, star.size, star.size);
+  }
+
+  if(!gameRunning){
+    // Show player explosion on game over 💥
+    if(playerExplosion){
+      ctx.font = (50 + playerExplosion.life) + 'px sans-serif';
+      ctx.fillText('💥', playerExplosion.x, playerExplosion.y);
+      playerExplosion.life--;
+    }
+    return;
+  }
+
+  distance += 2;
+  scoreEl.textContent = Math.floor(distance) + 'm';
+
+  // Player movement 🛸
+  if(pressing) vy -= 0.5;
+  else vy += 0.3;
+  vy *= 0.92;
+  py += vy;
+  py = Math.max(50, Math.min(canvas.height - 80, py));
+
+  // Auto-shoot from the front of the UFO 🔫
+  shootTimer++;
+  if(shootTimer > 15){
+    bullets.push({ x: PLAYER_X + 45, y: py - 12, vx: 7 });
+    shootTimer = 0;
+  }
+
+  // Spawn enemies 👾
+  if(Math.random() < 0.025){
+    const enemy = enemies[Math.floor(Math.random() * enemies.length)];
+    enemyShips.push({
+      x: canvas.width + 50,
+      y: 60 + Math.random() * (canvas.height - 180),
+      emoji: enemy.e,
+      points: enemy.p,
+      size: 28 + Math.random() * 18
+    });
+  }
+
+  // Update bullets 🔫
+  for(let i = bullets.length - 1; i >= 0; i--){
+    let b = bullets[i];
+    b.x += b.vx;
+    if(b.x > canvas.width) bullets.splice(i, 1);
+  }
+
+  // Update enemies & check collisions 💥
+  for(let i = enemyShips.length - 1; i >= 0; i--){
+    let e = enemyShips[i];
+    e.x -= 2.5;
+
+    if(e.x < -60) { enemyShips.splice(i, 1); continue; }
+
+    // Check BULLET hit
+    let hit = false;
+    for(let j = bullets.length - 1; j >= 0; j--){
+      let b = bullets[j];
+      const dx = b.x - e.x;
+      const dy = b.y - e.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      if(dist < e.size * 0.8){
+        hit = true;
+        bullets.splice(j, 1);
+        points += e.points;
+        updatePointsDisplay();
+        explosions.push({ x: e.x, y: e.y, life: 25 });
+        break;
+      }
+    }
+
+    if(hit){
+      enemyShips.splice(i, 1);
+      continue;
+    }
+
+    // Check PLAYER CRASH 💥
+    const pdx = e.x - PLAYER_X;
+    const pdy = e.y - py;
+    const pdist = Math.sqrt(pdx * pdx + pdy * pdy);
+    if(pdist < (PLAYER_SIZE + e.size) * 0.45){
+      endGame();
+      return;
+    }
+
+    ctx.font = e.size + 'px sans-serif';
+    ctx.fillText(e.emoji, e.x, e.y);
+  }
+
+  // Explosions 💥
+  for(let i = explosions.length - 1; i >= 0; i--){
+    let exp = explosions[i];
+    exp.life--;
+    ctx.font = (30 + exp.life) + 'px sans-serif';
+    ctx.fillText('💥', exp.x, exp.y);
+    if(exp.life <= 0) explosions.splice(i, 1);
+  }
+
+  // Draw player UFO 🛸 — facing right, thrust on left
+  ctx.font = PLAYER_SIZE + 'px sans-serif';
+  ctx.fillText('🛸', PLAYER_X, py);
+
+  // Thrust flame behind the UFO 🔥
+  ctx.fillStyle = '#ff9933';
+  ctx.beginPath();
+  ctx.arc(PLAYER_X - 8, py - 5, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffcc00';
+  ctx.beginPath();
+  ctx.arc(PLAYER_X - 14, py - 5, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Draw bullets 🔫
+  ctx.fillStyle = '#ffd700';
+  for(let b of bullets){
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+loop();
+</script>
+</body>
+</html>
