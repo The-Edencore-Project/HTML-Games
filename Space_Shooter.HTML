@@ -28,7 +28,7 @@ canvas { position:fixed; top:0; left:0; width:100%; height:100%; }
 
 <div id="startScreen">
   <h1>🛸 SPACE SHOOTER 🛸</h1>
-  <p>👆 Hold to move UP<br>✋ Release to move DOWN<br>🔫 Auto-shoot — Don't crash!</p>
+  <p>👆 Hold to move UP<br>✋ Release to move DOWN<br>🔫 Auto-shoot — Don't crash or get hit!</p>
   <button id="goBtn">🚀 START MISSION 🚀</button>
 </div>
 
@@ -92,6 +92,7 @@ const enemies = [
 
 let enemyShips = [];
 let bullets = [];
+let enemyBullets = [];
 let explosions = [];
 let playerExplosion = null;
 let shootTimer = 0;
@@ -111,6 +112,7 @@ function startGame(){
   vy = 0;
   enemyShips = [];
   bullets = [];
+  enemyBullets = [];
   explosions = [];
   playerExplosion = null;
   shootTimer = 0;
@@ -137,7 +139,7 @@ document.addEventListener('touchend', () => pressing = false);
 
 function loop(){
   requestAnimationFrame(loop);
-  
+
   // Space background 🌌
   let g = ctx.createLinearGradient(0, 0, 0, canvas.height);
   g.addColorStop(0, '#050510');
@@ -155,7 +157,6 @@ function loop(){
   }
 
   if(!gameRunning){
-    // Show player explosion on game over 💥
     if(playerExplosion){
       ctx.font = (50 + playerExplosion.life) + 'px sans-serif';
       ctx.fillText('💥', playerExplosion.x, playerExplosion.y);
@@ -174,7 +175,7 @@ function loop(){
   py += vy;
   py = Math.max(50, Math.min(canvas.height - 80, py));
 
-  // Auto-shoot from the front of the UFO 🔫
+  // Auto-shoot 🔫
   shootTimer++;
   if(shootTimer > 15){
     bullets.push({ x: PLAYER_X + 45, y: py - 12, vx: 7 });
@@ -189,33 +190,70 @@ function loop(){
       y: 60 + Math.random() * (canvas.height - 180),
       emoji: enemy.e,
       points: enemy.p,
-      size: 28 + Math.random() * 18
+      size: 28 + Math.random() * 18,
+      shootTimer: 0
     });
   }
 
-  // Update bullets 🔫
+  // Update player bullets 🔫
   for(let i = bullets.length - 1; i >= 0; i--){
     let b = bullets[i];
     b.x += b.vx;
     if(b.x > canvas.width) bullets.splice(i, 1);
   }
 
-  // Update enemies & check collisions 💥
+  // Update enemy bullets 🔴
+  for(let i = enemyBullets.length - 1; i >= 0; i--){
+    let b = enemyBullets[i];
+    b.x += b.vx;
+    b.y += b.vy;
+
+    const dx = b.x - PLAYER_X;
+    const dy = b.y - py;
+    if(Math.sqrt(dx*dx + dy*dy) < PLAYER_SIZE * 0.45){
+      endGame();
+      return;
+    }
+
+    if(b.x < -10 || b.y < -10 || b.y > canvas.height + 10){
+      enemyBullets.splice(i, 1);
+    }
+  }
+
+  // Update enemies 💥
   for(let i = enemyShips.length - 1; i >= 0; i--){
     let e = enemyShips[i];
     e.x -= 2.5;
 
     if(e.x < -60) { enemyShips.splice(i, 1); continue; }
 
-    // Check BULLET hit
+    // Rockets & planes fly UPWARD 🚀✈️🛩️
+    if(e.emoji === '🚀' || e.emoji === '✈️' || e.emoji === '🛩️'){
+      e.y -= 0.8;
+      if(e.y < 60) e.y = 60;
+    }
+
+    // Helicopters shoot BACK at player 🚁
+    if(e.emoji === '🚁'){
+      e.shootTimer++;
+      if(e.shootTimer > 80){
+        enemyBullets.push({
+          x: e.x - 25,
+          y: e.y,
+          vx: -4.5,
+          vy: 0
+        });
+        e.shootTimer = 0;
+      }
+    }
+
+    // Check bullet hits enemy
     let hit = false;
     for(let j = bullets.length - 1; j >= 0; j--){
       let b = bullets[j];
       const dx = b.x - e.x;
       const dy = b.y - e.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
-      if(dist < e.size * 0.8){
+      if(Math.sqrt(dx*dx + dy*dy) < e.size * 0.8){
         hit = true;
         bullets.splice(j, 1);
         points += e.points;
@@ -225,16 +263,12 @@ function loop(){
       }
     }
 
-    if(hit){
-      enemyShips.splice(i, 1);
-      continue;
-    }
+    if(hit){ enemyShips.splice(i, 1); continue; }
 
-    // Check PLAYER CRASH 💥
+    // Check player collision with enemy
     const pdx = e.x - PLAYER_X;
     const pdy = e.y - py;
-    const pdist = Math.sqrt(pdx * pdx + pdy * pdy);
-    if(pdist < (PLAYER_SIZE + e.size) * 0.45){
+    if(Math.sqrt(pdx*pdx + pdy*pdy) < (PLAYER_SIZE + e.size) * 0.45){
       endGame();
       return;
     }
@@ -243,7 +277,7 @@ function loop(){
     ctx.fillText(e.emoji, e.x, e.y);
   }
 
-  // Explosions 💥
+  // Draw explosions 💥
   for(let i = explosions.length - 1; i >= 0; i--){
     let exp = explosions[i];
     exp.life--;
@@ -252,11 +286,11 @@ function loop(){
     if(exp.life <= 0) explosions.splice(i, 1);
   }
 
-  // Draw player UFO 🛸 — facing right, thrust on left
+  // Draw player UFO 🛸
   ctx.font = PLAYER_SIZE + 'px sans-serif';
   ctx.fillText('🛸', PLAYER_X, py);
 
-  // Thrust flame behind the UFO 🔥
+  // Thrust flame 🔥
   ctx.fillStyle = '#ff9933';
   ctx.beginPath();
   ctx.arc(PLAYER_X - 8, py - 5, 4, 0, Math.PI * 2);
@@ -266,9 +300,17 @@ function loop(){
   ctx.arc(PLAYER_X - 14, py - 5, 3, 0, Math.PI * 2);
   ctx.fill();
 
-  // Draw bullets 🔫
+  // Draw player bullets 🟡
   ctx.fillStyle = '#ffd700';
   for(let b of bullets){
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Draw enemy bullets 🔴
+  ctx.fillStyle = '#ff4444';
+  for(let b of enemyBullets){
     ctx.beginPath();
     ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
     ctx.fill();
