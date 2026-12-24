@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🦈 Shark Dunes</title>
+<style>
+* { margin:0; padding:0; }
+body { font-family: sans-serif; }
+canvas { position:fixed; top:0; left:0; width:100%; height:100%; }
+#startScreen {
+  position:fixed; top:0; left:0; width:100%; height:100%;
+  background:linear-gradient(to bottom, #0a3d62, #1e3799, #3c6382);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  z-index:100;
+}
+#startScreen h1 { color:white; font-size:2.2rem; margin-bottom:1rem; }
+#startScreen p { color:white; font-size:1rem; margin-bottom:2rem; opacity:0.9; text-align:center; padding:0 20px; line-height:1.6; }
+#goBtn {
+  padding:15px 40px; font-size:1.3rem; border:none; border-radius:50px;
+  background:#e74c3c; color:white; font-weight:bold; cursor:pointer;
+}
+#score { position:fixed; top:20px; right:20px; color:white; font-size:1.5rem; z-index:10; text-shadow:0 0 8px rgba(0,0,0,0.4); }
+#points { position:fixed; top:60px; right:20px; color:#ffd700; font-size:1.2rem; z-index:10; text-shadow:0 0 6px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h1>🦈 SHARK DUNES 🦈</h1>
+  <p>👆 Hold to swim UP<br>✋ Let go to dive DOWN<br>🐟 Eat fish & sea life for points!</p>
+  <button id="goBtn">🍤 HUNT! 🍤</button>
+</div>
+
+<div id="score">0m</div>
+<div id="points">🍤 0</div>
+<canvas id="c"></canvas>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const startScreen = document.getElementById('startScreen');
+const goBtn = document.getElementById('goBtn');
+const scoreEl = document.getElementById('score');
+const pointsEl = document.getElementById('points');
+
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let gameRunning = false;
+let pressing = false;
+let distance = 0;
+let points = 0;
+
+// Your SHARK! 🦈
+let py = canvas.height / 2;
+let vy = 0;
+const SHARK_X = 110;
+const SHARK_SIZE = 50;
+
+// Seabed dunes
+let dunes = [];
+for(let i = 0; i < 25; i++){
+  dunes.push({ x: i * 130, y: canvas.height * 0.7 + (Math.random() - 0.5) * 120 });
+}
+
+// Prey that swims in the water
+const prey = [
+  { e: '🐟', p: 10 },
+  { e: '🐠', p: 15 },
+  { e: '🐡', p: 20 },
+  { e: '🐢', p: 30 },
+  { e: '🐙', p: 25 },
+  { e: '🦐', p: 12 },
+  { e: '🐬', p: 50 },
+  { e: '🐳', p: 80 },
+  { e: '🦈', p: -50 },
+  { e: '🪸', p: 0 },
+  { e: '💎', p: 100 }
+];
+
+// Bottom-only creatures
+const bottomPrey = [
+  { e: '🦀', p: 35 },
+  { e: '🐚', p: 5 }
+];
+
+let floats = [];
+let bottomFloats = [];
+let eatEffect = null;
+
+goBtn.onclick = function(){
+  startScreen.style.display = 'none';
+  gameRunning = true;
+  distance = 0;
+  points = 0;
+  py = canvas.height / 2;
+  vy = 0;
+  floats = [];
+  bottomFloats = [];
+  updatePointsDisplay();
+};
+
+document.addEventListener('mousedown', () => pressing = true);
+document.addEventListener('mouseup', () => pressing = false);
+document.addEventListener('touchstart', (e) => { e.preventDefault(); pressing = true; });
+document.addEventListener('touchend', () => pressing = false);
+
+function updatePointsDisplay() {
+  pointsEl.textContent = '🍤 ' + points;
+}
+
+function getDuneHeightAt(x) {
+  const i = Math.floor(x / 130);
+  if (i < 0 || i >= dunes.length) return canvas.height * 0.7;
+  return dunes[i].y;
+}
+
+function loop(){
+  requestAnimationFrame(loop);
+  
+  // Ocean gradient 🌊
+  let g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  g.addColorStop(0, '#0a3d62');
+  g.addColorStop(0.35, '#1e3799');
+  g.addColorStop(0.7, '#3c6382');
+  g.addColorStop(1, '#60a3bc');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if(!gameRunning) return;
+
+  distance += 2;
+  scoreEl.textContent = Math.floor(distance) + 'm';
+
+  // Move seabed
+  for(let d of dunes) d.x -= 2;
+  if(dunes[0].x < -100){
+    dunes.shift();
+    dunes.push({ x: dunes[dunes.length - 1].x + 130, y: canvas.height * 0.7 + (Math.random() - 0.5) * 120 });
+  }
+
+  // Draw seabed 🏖️
+  ctx.beginPath();
+  ctx.moveTo(0, canvas.height);
+  for(let d of dunes) ctx.lineTo(d.x, d.y);
+  ctx.lineTo(canvas.width, canvas.height);
+  ctx.fillStyle = '#f6ca83';
+  ctx.fill();
+
+  // Spawn swimming prey 🐠
+  if(Math.random() < 0.04){
+    const thing = prey[Math.floor(Math.random() * prey.length)];
+    floats.push({ 
+      x: canvas.width + 50, 
+      y: 80 + Math.random() * (canvas.height - 200), 
+      emoji: thing.e,
+      points: thing.p,
+      w: 0,
+      size: 22 + Math.random() * 16
+    });
+  }
+
+  // Spawn bottom prey 🦀🐚
+  if(Math.random() < 0.015){
+    const thing = bottomPrey[Math.floor(Math.random() * bottomPrey.length)];
+    bottomFloats.push({ 
+      x: canvas.width + 50, 
+      emoji: thing.e,
+      points: thing.p,
+      size: 24 + Math.random() * 12
+    });
+  }
+
+  // Check collisions & update swimming prey
+  const sharkCenterX = SHARK_X;
+  const sharkCenterY = py;
+  const eatRange = SHARK_SIZE * 0.7;
+
+  for(let i = floats.length - 1; i >= 0; i--){
+    let f = floats[i];
+    f.x -= 1.2 + Math.random();
+    f.w += 0.06;
+
+    const dx = f.x - sharkCenterX;
+    const dy = f.y - sharkCenterY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    if(dist < eatRange && f.points !== 0) {
+      points += f.points;
+      updatePointsDisplay();
+      eatEffect = { x: f.x, y: f.y, text: (f.points > 0 ? '+' : '') + f.points + '!', life: 40 };
+      floats.splice(i, 1);
+      continue;
+    }
+
+    if(f.x < -60) { floats.splice(i, 1); continue; }
+
+    ctx.font = f.size + 'px sans-serif';
+    ctx.fillText(f.emoji, f.x, f.y + Math.sin(f.w) * 5);
+  }
+
+  // Update bottom prey on the sand
+  for(let i = bottomFloats.length - 1; i >= 0; i--){
+    let f = bottomFloats[i];
+    f.x -= 1.2;
+
+    const sandY = getDuneHeightAt(f.x);
+    const dy = sandY - f.size * 0.8;
+
+    const dx = f.x - sharkCenterX;
+    const dist = Math.sqrt(dx * dx + (dy - sharkCenterY) * (dy - sharkCenterY));
+
+    if(dist < eatRange && f.points !== 0) {
+      points += f.points;
+      updatePointsDisplay();
+      eatEffect = { x: f.x, y: dy, text: '+' + f.points + '!', life: 40 };
+      bottomFloats.splice(i, 1);
+      continue;
+    }
+
+    if(f.x < -60) { bottomFloats.splice(i, 1); continue; }
+
+    ctx.font = f.size + 'px sans-serif';
+    ctx.fillText(f.emoji, f.x, dy);
+  }
+
+  // Eating effect ✨
+  if(eatEffect) {
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillStyle = eatEffect.points >= 0 ? '#ffd700' : '#ff4444';
+    ctx.fillText(eatEffect.text, eatEffect.x, eatEffect.y - (40 - eatEffect.life));
+    eatEffect.life--;
+    if(eatEffect.life <= 0) eatEffect = null;
+  }
+
+  // Shark swimming physics 🦈🌊
+  if(pressing) vy -= 0.65;
+  else vy += 0.35;
+  vy *= 0.91;
+  py += vy;
+  py = Math.max(50, Math.min(canvas.height - 80, py));
+
+  // Draw shark facing right, open mouth 🦈
+  ctx.font = SHARK_SIZE + 'px sans-serif';
+  ctx.fillText('🦈', SHARK_X, py);
+
+  // Open mouth effect
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+  ctx.beginPath();
+  ctx.arc(SHARK_X + 55, py - 12, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Teeth
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(SHARK_X + 55, py - 22);
+  ctx.lineTo(SHARK_X + 50, py - 12);
+  ctx.lineTo(SHARK_X + 60, py - 12);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(SHARK_X + 55, py - 2);
+  ctx.lineTo(SHARK_X + 50, py - 12);
+  ctx.lineTo(SHARK_X + 60, py - 12);
+  ctx.closePath();
+  ctx.fill();
+}
+
+loop();
+</script>
+</body>
+</html>
